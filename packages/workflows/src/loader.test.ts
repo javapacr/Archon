@@ -233,6 +233,91 @@ describe('Workflow Loader', () => {
       expect(result.workflows[0].workflow.mutates_checkout).toBeUndefined();
     });
 
+    describe('workflow-level Claude options (settingsFile, effort, betas, sandbox, thinking, fallbackModel)', () => {
+      async function loadWorkflow(yamlBody: string) {
+        const workflowDir = join(testDir, '.archon', 'workflows');
+        await mkdir(workflowDir, { recursive: true });
+        await writeFile(
+          join(workflowDir, 'test.yaml'),
+          `name: test\ndescription: d\n${yamlBody}\nnodes:\n  - id: n\n    prompt: p\n`
+        );
+        const result = await discoverWorkflows(testDir, { loadDefaults: false });
+        return result.workflows[0].workflow;
+      }
+
+      it('parses settingsFile string', async () => {
+        const wf = await loadWorkflow('settingsFile: .archon/settings.json');
+        expect(wf.settingsFile).toBe('.archon/settings.json');
+      });
+
+      it('omits settingsFile when not set', async () => {
+        const wf = await loadWorkflow('');
+        expect(wf.settingsFile).toBeUndefined();
+      });
+
+      it('omits settingsFile for empty string (schema min(1))', async () => {
+        const wf = await loadWorkflow("settingsFile: ''");
+        expect(wf.settingsFile).toBeUndefined();
+      });
+
+      it('parses effort', async () => {
+        const wf = await loadWorkflow('effort: high');
+        expect(wf.effort).toBe('high');
+      });
+
+      it('omits effort for unrecognised value and warns', async () => {
+        const wf = await loadWorkflow('effort: turbo');
+        expect(wf.effort).toBeUndefined();
+        expect(mockLogger.warn).toHaveBeenCalledWith(
+          expect.objectContaining({ value: 'turbo' }),
+          'invalid_workflow_effort_ignored'
+        );
+      });
+
+      it('parses betas array', async () => {
+        const wf = await loadWorkflow('betas:\n  - context-1m-2025-08-07');
+        expect(wf.betas).toEqual(['context-1m-2025-08-07']);
+      });
+
+      it('omits betas when all entries are non-strings', async () => {
+        const wf = await loadWorkflow('betas:\n  - 123\n  - null');
+        expect(wf.betas).toBeUndefined();
+      });
+
+      it('parses sandbox object', async () => {
+        const wf = await loadWorkflow('sandbox:\n  enabled: true');
+        expect(wf.sandbox).toEqual({ enabled: true });
+      });
+
+      it('omits sandbox for invalid value and warns', async () => {
+        const wf = await loadWorkflow('sandbox: yes');
+        expect(wf.sandbox).toBeUndefined();
+        expect(mockLogger.warn).toHaveBeenCalledWith(
+          expect.objectContaining({ value: 'yes' }),
+          'invalid_workflow_sandbox_ignored'
+        );
+      });
+
+      it('parses thinking config', async () => {
+        const wf = await loadWorkflow('thinking:\n  type: enabled\n  budgetTokens: 5000');
+        expect(wf.thinking).toEqual({ type: 'enabled', budgetTokens: 5000 });
+      });
+
+      it('parses fallbackModel string', async () => {
+        const wf = await loadWorkflow('fallbackModel: claude-haiku-4-5-20251001');
+        expect(wf.fallbackModel).toBe('claude-haiku-4-5-20251001');
+      });
+
+      it('omits fallbackModel for empty string and warns', async () => {
+        const wf = await loadWorkflow("fallbackModel: ''");
+        expect(wf.fallbackModel).toBeUndefined();
+        expect(mockLogger.warn).toHaveBeenCalledWith(
+          expect.objectContaining({ value: '' }),
+          'invalid_workflow_fallback_model_ignored'
+        );
+      });
+    });
+
     it('should parse valid DAG workflow YAML', async () => {
       const workflowDir = join(testDir, '.archon', 'workflows');
       await mkdir(workflowDir, { recursive: true });

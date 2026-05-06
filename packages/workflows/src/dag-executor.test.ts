@@ -5726,6 +5726,105 @@ describe('executeDagWorkflow -- Claude SDK advanced options', () => {
     expect(nodeConfig?.effort).toBe('max');
   });
 
+  it('forwards workflow-level settingsFile to nodeConfig when no per-node override', async () => {
+    const mockDeps = createMockDeps();
+    const platform = createMockPlatform();
+    const workflowRun = makeWorkflowRun();
+
+    await executeDagWorkflow(
+      mockDeps,
+      platform,
+      'conv-dag',
+      testDir,
+      {
+        name: 'workflow-settingsfile-test',
+        nodes: [{ id: 'step1', command: 'my-cmd' }],
+        settingsFile: '.archon/settings.json',
+      },
+      workflowRun,
+      'claude',
+      undefined,
+      join(testDir, 'artifacts'),
+      join(testDir, 'logs'),
+      'main',
+      'docs/',
+      minimalConfig
+    );
+
+    expect(mockSendQueryDag.mock.calls.length).toBeGreaterThan(0);
+    const optionsArg = mockSendQueryDag.mock.calls[0][3] as Record<string, unknown>;
+    const nodeConfig = optionsArg?.nodeConfig as Record<string, unknown>;
+    expect(nodeConfig?.settingsFile).toBe('.archon/settings.json');
+  });
+
+  it('per-node settingsFile overrides workflow-level settingsFile', async () => {
+    const mockDeps = createMockDeps();
+    const platform = createMockPlatform();
+    const workflowRun = makeWorkflowRun();
+
+    await executeDagWorkflow(
+      mockDeps,
+      platform,
+      'conv-dag',
+      testDir,
+      {
+        name: 'node-settingsfile-override-test',
+        nodes: [{ id: 'step1', command: 'my-cmd', settingsFile: '.archon/node-settings.json' }],
+        settingsFile: '.archon/workflow-settings.json',
+      },
+      workflowRun,
+      'claude',
+      undefined,
+      join(testDir, 'artifacts'),
+      join(testDir, 'logs'),
+      'main',
+      'docs/',
+      minimalConfig
+    );
+
+    expect(mockSendQueryDag.mock.calls.length).toBeGreaterThan(0);
+    const optionsArg = mockSendQueryDag.mock.calls[0][3] as Record<string, unknown>;
+    const nodeConfig = optionsArg?.nodeConfig as Record<string, unknown>;
+    expect(nodeConfig?.settingsFile).toBe('.archon/node-settings.json');
+  });
+
+  it('each node receives its own settingsFile with no cross-node propagation', async () => {
+    const mockDeps = createMockDeps();
+    const platform = createMockPlatform();
+    const workflowRun = makeWorkflowRun();
+
+    await executeDagWorkflow(
+      mockDeps,
+      platform,
+      'conv-dag',
+      testDir,
+      {
+        name: 'cross-node-isolation-test',
+        nodes: [
+          { id: 'node-a', command: 'my-cmd', settingsFile: '.archon/settings-a.json' },
+          { id: 'node-b', command: 'my-cmd', depends_on: ['node-a'] },
+        ],
+      },
+      workflowRun,
+      'claude',
+      undefined,
+      join(testDir, 'artifacts'),
+      join(testDir, 'logs'),
+      'main',
+      'docs/',
+      minimalConfig
+    );
+
+    expect(mockSendQueryDag.mock.calls.length).toBe(2);
+    const nodeAConfig = (mockSendQueryDag.mock.calls[0][3] as Record<string, unknown>)
+      ?.nodeConfig as Record<string, unknown>;
+    const nodeBConfig = (mockSendQueryDag.mock.calls[1][3] as Record<string, unknown>)
+      ?.nodeConfig as Record<string, unknown>;
+
+    expect(nodeAConfig?.settingsFile).toBe('.archon/settings-a.json');
+    expect(nodeBConfig?.settingsFile).toBeUndefined();
+  });
+
   it('warns user when Codex node has Claude-only options (effort)', async () => {
     mockGetAgentProviderDag.mockImplementation(() => ({
       sendQuery: mockSendQueryDag,

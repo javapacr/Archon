@@ -1,4 +1,7 @@
-import { describe, test, expect, mock, beforeEach, spyOn } from 'bun:test';
+import { describe, test, expect, mock, beforeEach, afterEach, spyOn } from 'bun:test';
+import { mkdir, writeFile, rm } from 'fs/promises';
+import { join } from 'path';
+import { tmpdir } from 'os';
 import { createMockLogger } from '../test/mocks/logger';
 
 const mockLogger = createMockLogger();
@@ -916,6 +919,104 @@ describe('ClaudeProvider', () => {
       expect(mockQuery).toHaveBeenCalledTimes(1);
       const callArgs = mockQuery.mock.calls[0][0] as { options: Record<string, unknown> };
       expect(callArgs.options.sandbox).toEqual(sandbox);
+    });
+
+    describe('settingsFile nodeConfig option', () => {
+      let tempDir: string;
+
+      beforeEach(async () => {
+        tempDir = join(
+          tmpdir(),
+          `provider-settings-test-${Date.now()}-${Math.random().toString(36).slice(2)}`
+        );
+        await mkdir(tempDir, { recursive: true });
+        mockQuery.mockReset();
+        mockQuery.mockImplementation(async function* () {
+          yield { type: 'result', session_id: 'sid' };
+        });
+      });
+
+      afterEach(async () => {
+        await rm(tempDir, { recursive: true, force: true });
+      });
+
+      test('loads JSON file and passes contents as managedSettings', async () => {
+        await writeFile(
+          join(tempDir, 'settings.json'),
+          JSON.stringify({ model: 'claude-haiku-4-5-20251001' })
+        );
+
+        for await (const _ of client.sendQuery('test', tempDir, undefined, {
+          nodeConfig: { settingsFile: 'settings.json' },
+        })) {
+          // consume
+        }
+
+        expect(mockQuery).toHaveBeenCalledTimes(1);
+        const callArgs = mockQuery.mock.calls[0][0] as { options: Record<string, unknown> };
+        expect(callArgs.options.managedSettings).toEqual({ model: 'claude-haiku-4-5-20251001' });
+      });
+
+      test('resolves relative path against cwd', async () => {
+        await writeFile(join(tempDir, 'rel.json'), JSON.stringify({ env: { FOO: 'bar' } }));
+
+        for await (const _ of client.sendQuery('test', tempDir, undefined, {
+          nodeConfig: { settingsFile: 'rel.json' },
+        })) {
+          // consume
+        }
+
+        const callArgs = mockQuery.mock.calls[0][0] as { options: Record<string, unknown> };
+        expect((callArgs.options.managedSettings as Record<string, unknown>).env).toEqual({
+          FOO: 'bar',
+        });
+      });
+
+      test('resolves absolute path without prepending cwd', async () => {
+        const absPath = join(tempDir, 'abs.json');
+        await writeFile(absPath, JSON.stringify({ model: 'claude-opus-4-7' }));
+
+        for await (const _ of client.sendQuery('test', '/some/other/cwd', undefined, {
+          nodeConfig: { settingsFile: absPath },
+        })) {
+          // consume
+        }
+
+        const callArgs = mockQuery.mock.calls[0][0] as { options: Record<string, unknown> };
+        expect((callArgs.options.managedSettings as Record<string, unknown>).model).toBe(
+          'claude-opus-4-7'
+        );
+      });
+
+      test('throws with clear message when file does not exist', async () => {
+        const consumeGenerator = async (): Promise<void> => {
+          for await (const _ of client.sendQuery('test', tempDir, undefined, {
+            nodeConfig: { settingsFile: 'nonexistent.json' },
+          })) {
+            // consume
+          }
+        };
+
+        await expect(consumeGenerator()).rejects.toThrow(
+          "Failed to read settingsFile 'nonexistent.json'"
+        );
+      });
+
+      test('throws with clear message when file contains invalid JSON', async () => {
+        await writeFile(join(tempDir, 'bad.json'), '{ not valid json }');
+
+        const consumeGenerator = async (): Promise<void> => {
+          for await (const _ of client.sendQuery('test', tempDir, undefined, {
+            nodeConfig: { settingsFile: 'bad.json' },
+          })) {
+            // consume
+          }
+        };
+
+        await expect(consumeGenerator()).rejects.toThrow(
+          "settingsFile 'bad.json' is not valid JSON"
+        );
+      });
     });
 
     test('ignores empty text blocks', async () => {
