@@ -249,6 +249,16 @@ export interface WorktreeCreateConfig {
    */
   initSubmodules?: boolean;
   /**
+   * Branch name templates per workflow type. `{id}` is replaced by the identifier.
+   * Defaults preserve current behavior (e.g., task → `archon/task-{id}`).
+   */
+  branchName?: {
+    task?: string;
+    issue?: string;
+    review?: string;
+    thread?: string;
+  };
+  /**
    * Per-project relative path (from repo root) where worktrees should be created.
    * When set, worktrees live at `<repoRoot>/<path>/<branch>` with `repo-local` layout.
    * Highest priority in path resolution — overrides project-scoped and global defaults.

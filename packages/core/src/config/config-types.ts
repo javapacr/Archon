@@ -113,6 +113,25 @@ export interface GlobalConfig {
      */
     maxConversations?: number;
   };
+
+  /**
+   * Default commands/workflows configuration
+   */
+  defaults?: {
+    /**
+     * Load app's bundled default commands at runtime
+     * Set to false to only use repo-specific commands
+     * @default true
+     */
+    loadDefaultCommands?: boolean;
+
+    /**
+     * Load app's bundled default workflows at runtime
+     * Set to false to only use repo-specific workflows
+     * @default true
+     */
+    loadDefaultWorkflows?: boolean;
+  };
 }
 
 /**
@@ -176,6 +195,21 @@ export interface RepoConfig {
      * @default true
      */
     initSubmodules?: boolean;
+
+    /**
+     * Branch name templates per workflow type. Each value is a template string
+     * where `{id}` is replaced by the identifier (slugified for tasks, raw for
+     * issues, short-hashed for threads).
+     *
+     * @default { task: 'archon/task-{id}', issue: 'archon/issue-{id}', review: 'archon/review-{id}', thread: 'archon/thread-{id}' }
+     * @example { task: '{id}', issue: 'fix/{id}' }
+     */
+    branchName?: {
+      task?: string;
+      issue?: string;
+      review?: string;
+      thread?: string;
+    };
 
     /**
      * Per-project worktree directory (relative to repo root). When set,

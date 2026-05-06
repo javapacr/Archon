@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -55,6 +55,18 @@ export function WorkflowDagViewer({
   selectedNodeId,
   onNodeClick,
 }: WorkflowDagViewerProps): React.ReactElement {
+  // Tick every second while running so elapsed-time displays stay current.
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!isRunning || !currentlyExecuting) return;
+    const id = setInterval(() => {
+      setTick(t => t + 1);
+    }, 1000);
+    return (): void => {
+      clearInterval(id);
+    };
+  }, [isRunning, currentlyExecuting]);
+
   // Compute topology layout ONCE from the workflow definition.
   // Only re-layout when the definition changes (node/edge count), not on status updates.
   const { baseNodes, edges: layoutedEdges } = useMemo(() => {
@@ -73,12 +85,23 @@ export function WorkflowDagViewer({
 
   // Overlay live status onto the topology nodes.
   // Creates new node objects only for nodes whose status changed (React.memo handles the rest).
+  // NOTE: intentionally depends on Date.now() (via the tick counter) for live elapsed time.
   const nodes: ExecutionFlowNode[] = useMemo(() => {
     return baseNodes.map(node => {
       const live = statusMap.get(node.id);
       // baseNodes is derived from dagNodes, so this find should always succeed
       const dagNode = dagNodes.find(dn => dn.id === node.id);
       const display = dagNode ? resolveNodeDisplay(dagNode) : node.data;
+
+      // For a running node, compute live elapsed time from currentlyExecuting.startedAt.
+      const isNodeRunning = live?.status === 'running';
+      const executingNodeId = currentlyExecuting?.nodeName;
+      const executingStartedAt = currentlyExecuting?.startedAt;
+      const liveDuration =
+        isNodeRunning && executingNodeId === node.id && executingStartedAt !== undefined
+          ? Date.now() - executingStartedAt
+          : live?.duration;
+
       return {
         ...node,
         type: 'executionNode',
@@ -86,7 +109,7 @@ export function WorkflowDagViewer({
           ...node.data,
           ...display,
           status: live?.status,
-          duration: live?.duration,
+          duration: liveDuration,
           error: live?.error,
           selected: node.id === selectedNodeId,
           currentIteration: live?.currentIteration,
@@ -94,7 +117,7 @@ export function WorkflowDagViewer({
         },
       } as ExecutionFlowNode;
     });
-  }, [baseNodes, statusMap, dagNodes, selectedNodeId]);
+  }, [baseNodes, statusMap, dagNodes, selectedNodeId, currentlyExecuting, tick]);
 
   // Color edges based on target node status
   const edges: Edge[] = useMemo(() => {

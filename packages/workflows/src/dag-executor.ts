@@ -1689,6 +1689,7 @@ async function executeScriptNode(
 function buildLoopNodeOptions(
   provider: string,
   model: string | undefined,
+  node: LoopNode,
   config: WorkflowConfig,
   workflowLevelOptions?: WorkflowLevelOptions
 ): SendQueryOptions {
@@ -1697,17 +1698,30 @@ function buildLoopNodeOptions(
   if (config.envVars && Object.keys(config.envVars).length > 0) {
     options.env = config.envVars;
   }
+  if (node.systemPrompt !== undefined) options.systemPrompt = node.systemPrompt;
+  if (node.maxBudgetUsd !== undefined) options.maxBudgetUsd = node.maxBudgetUsd;
+  const fb = node.fallbackModel ?? workflowLevelOptions?.fallbackModel;
+  if (fb) options.fallbackModel = fb;
+  // output_format is rejected at load time for loop nodes (incompatible with signal detection)
   options.assistantConfig = config.assistants[provider] ?? {};
-  // Pass workflow-level options as nodeConfig so providers can apply them
-  if (workflowLevelOptions) {
-    options.nodeConfig = {
-      effort: workflowLevelOptions.effort,
-      thinking: workflowLevelOptions.thinking,
-      sandbox: workflowLevelOptions.sandbox,
-      betas: workflowLevelOptions.betas,
-      fallbackModel: workflowLevelOptions.fallbackModel,
-    };
-  }
+
+  const nodeConfig: NodeConfig = {
+    mcp: node.mcp,
+    hooks: node.hooks,
+    skills: node.skills,
+    agents: node.agents,
+    allowed_tools: node.allowed_tools,
+    denied_tools: node.denied_tools,
+    effort: node.effort ?? workflowLevelOptions?.effort,
+    thinking: node.thinking ?? workflowLevelOptions?.thinking,
+    sandbox: node.sandbox ?? workflowLevelOptions?.sandbox,
+    betas: node.betas ?? workflowLevelOptions?.betas,
+    maxBudgetUsd: node.maxBudgetUsd,
+    systemPrompt: node.systemPrompt,
+    fallbackModel: fb,
+  };
+  options.nodeConfig = nodeConfig;
+
   return options;
 }
 
@@ -1771,6 +1785,7 @@ async function executeLoopNode(
   const resolvedOptions = buildLoopNodeOptions(
     workflowProvider,
     workflowModel,
+    node,
     config,
     workflowLevelOptions
   );

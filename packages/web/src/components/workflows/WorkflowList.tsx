@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueries } from '@tanstack/react-query';
 import { Search, X } from 'lucide-react';
 import { listWorkflows, createConversation, runWorkflow, deleteConversation } from '@/lib/api';
+import type { WorkflowListEntry } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { useProject } from '@/contexts/ProjectContext';
 import { WorkflowCard } from '@/components/workflows/WorkflowCard';
@@ -82,14 +83,43 @@ export function WorkflowList(): React.ReactElement {
     ? codebases?.find(cb => cb.id === localProjectId)?.default_cwd
     : undefined;
 
-  const {
-    data: workflows,
-    isLoading: loadingWorkflows,
-    isError: workflowsError,
-  } = useQuery({
+  // Single-project query (when a specific project is selected)
+  const singleQuery = useQuery({
     queryKey: ['workflows', selectedCwd ?? null],
     queryFn: () => listWorkflows(selectedCwd),
+    enabled: localProjectId !== null,
   });
+
+  // All-projects queries (one per codebase, when "All projects" is selected)
+  const allCwds = useMemo(() => (codebases ?? []).map(cb => cb.default_cwd), [codebases]);
+  const allQueries = useQueries({
+    queries: allCwds.map(cwd => ({
+      queryKey: ['workflows', cwd],
+      queryFn: (): Promise<WorkflowListEntry[]> => listWorkflows(cwd),
+      enabled: localProjectId === null,
+    })),
+  });
+
+  const workflows: WorkflowListEntry[] | undefined = useMemo(() => {
+    if (localProjectId !== null) return singleQuery.data;
+    if (allQueries.some(q => q.isLoading)) return undefined;
+    const seen = new Set<string>();
+    const merged: WorkflowListEntry[] = [];
+    for (const q of allQueries) {
+      for (const entry of q.data ?? []) {
+        if (!seen.has(entry.workflow.name)) {
+          seen.add(entry.workflow.name);
+          merged.push(entry);
+        }
+      }
+    }
+    return merged;
+  }, [localProjectId, singleQuery.data, allQueries]);
+
+  const loadingWorkflows =
+    localProjectId !== null ? singleQuery.isLoading : allQueries.some(q => q.isLoading);
+  const workflowsError =
+    localProjectId !== null ? singleQuery.isError : allQueries.some(q => q.isError);
 
   // Filter workflows by search query and category
   const filteredWorkflows = useMemo(() => {
@@ -133,6 +163,26 @@ export function WorkflowList(): React.ReactElement {
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-auto space-y-4 p-0">
+        {/* Project selector — always visible when multiple projects exist */}
+        {codebases && codebases.length > 1 && (
+          <div className="flex items-center gap-3">
+            <select
+              value={localProjectId ?? ''}
+              onChange={(e): void => {
+                setLocalProjectId(e.target.value || null);
+              }}
+              className="shrink-0 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-1 focus:ring-accent"
+            >
+              <option value="">All projects</option>
+              {codebases.map(cb => (
+                <option key={cb.id} value={cb.id}>
+                  {cb.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Search + Category Filters — only show when workflows exist */}
         {hasWorkflows && (
           <div className="space-y-3">

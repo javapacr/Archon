@@ -143,6 +143,47 @@ function validateDagStructure(nodes: DagNode[]): string | null {
     return `Cycle detected among nodes: ${cycleNodes.join(', ')}`;
   }
 
+  // Loop nodes cannot use output_format — the structured JSON output prevents
+  // completion signal detection (<promise>COMPLETE</promise> / plain signal).
+  // Use until_bash for deterministic completion checks on structured data.
+  for (const node of nodes) {
+    if (isLoopNode(node) && node.output_format) {
+      return `Node '${node.id}': loop nodes do not support 'output_format' (completion signal detection requires free-form text output). Use 'until_bash' for structured completion checks.`;
+    }
+  }
+
+  // Approval nodes don't invoke AI — AI-specific fields are not supported.
+  // The on_reject prompt runs as a separate AI node using workflow defaults.
+  const approvalUnsupportedFields = [
+    'model',
+    'provider',
+    'context',
+    'output_format',
+    'allowed_tools',
+    'denied_tools',
+    'hooks',
+    'mcp',
+    'skills',
+    'agents',
+    'effort',
+    'thinking',
+    'maxBudgetUsd',
+    'systemPrompt',
+    'fallbackModel',
+    'betas',
+    'sandbox',
+  ] as const;
+  for (const node of nodes) {
+    if (isApprovalNode(node)) {
+      const found = approvalUnsupportedFields.filter(
+        f => (node as Record<string, unknown>)[f] !== undefined
+      );
+      if (found.length > 0) {
+        return `Node '${node.id}': approval nodes do not support AI-specific fields (${found.join(', ')}). The on_reject prompt uses the workflow's default provider.`;
+      }
+    }
+  }
+
   // Check $nodeId.output references in when: and prompt: fields.
   // Triple-backtick fenced blocks and single-backtick inline code inside a
   // prompt body are documentation meant to render literally to the LLM

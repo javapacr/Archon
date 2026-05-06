@@ -136,7 +136,7 @@ export class WorktreeProvider implements IIsolationProvider {
       throw new Error(`Failed to load config: ${err.message}`);
     }
 
-    const branchName = toBranchName(this.generateBranchName(request));
+    const branchName = toBranchName(this.generateBranchName(request, repoConfig));
     const worktreePath = this.getWorktreePath(request, branchName, repoConfig);
     // envId is, by contract, the worktree filesystem path (see `destroy()` docstring).
     // Assign directly from the resolved path to keep the invariant in sync with
@@ -552,23 +552,31 @@ export class WorktreeProvider implements IIsolationProvider {
    * Thread identifiers are hashed via shortHash() (8 hex chars).
    * Task identifiers are slugified via slugify() (lowercase, max 50 chars).
    */
-  generateBranchName(request: IsolationRequest): string {
+  generateBranchName(request: IsolationRequest, config?: WorktreeCreateConfig | null): string {
+    const templates = config?.branchName;
     switch (request.workflowType) {
-      case 'issue':
-        return `archon/issue-${request.identifier}`;
+      case 'issue': {
+        const tmpl = templates?.issue ?? 'archon/issue-{id}';
+        return tmpl.replace('{id}', request.identifier);
+      }
       case 'pr':
         // Same-repo PRs use actual branch (already exists on remote), fork PRs use synthetic
         if (!request.isForkPR) {
           return request.prBranch;
         }
         return `archon/pr-${request.identifier}-review`;
-      case 'review':
-        return `archon/review-${request.identifier}`;
-      case 'thread':
-        // Use short hash for arbitrary thread IDs (Slack, Discord)
-        return `archon/thread-${this.shortHash(request.identifier)}`;
-      case 'task':
-        return `archon/task-${this.slugify(request.identifier)}`;
+      case 'review': {
+        const tmpl = templates?.review ?? 'archon/review-{id}';
+        return tmpl.replace('{id}', request.identifier);
+      }
+      case 'thread': {
+        const tmpl = templates?.thread ?? 'archon/thread-{id}';
+        return tmpl.replace('{id}', this.shortHash(request.identifier));
+      }
+      case 'task': {
+        const tmpl = templates?.task ?? 'archon/task-{id}';
+        return tmpl.replace('{id}', this.slugify(request.identifier));
+      }
     }
   }
 
