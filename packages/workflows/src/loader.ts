@@ -10,6 +10,9 @@ import {
   BASH_NODE_AI_FIELDS,
   SCRIPT_NODE_AI_FIELDS,
   LOOP_NODE_AI_FIELDS,
+  effortLevelSchema,
+  thinkingConfigSchema,
+  sandboxSettingsSchema,
 } from './schemas/dag-node';
 import { modelReasoningEffortSchema, webSearchModeSchema } from './schemas/workflow';
 import { workflowNodeHooksSchema } from './schemas/hooks';
@@ -466,6 +469,56 @@ export function parseWorkflow(content: string, filename: string): ParseResult {
       getLog().warn({ filename, value: raw.tags }, 'invalid_tags_block_ignored');
     }
 
+    // Parse workflow-level Claude-only options (effort, thinking, sandbox, betas, fallbackModel,
+    // settingsFile). These are warn-and-ignore on invalid values, same as modelReasoningEffort.
+    const effortResult = effortLevelSchema.safeParse(raw.effort);
+    const effort = effortResult.success ? effortResult.data : undefined;
+    if (raw.effort !== undefined && !effortResult.success) {
+      getLog().warn({ filename, value: raw.effort }, 'invalid_workflow_effort_ignored');
+    }
+
+    const thinkingResult = thinkingConfigSchema.safeParse(raw.thinking);
+    const thinking = thinkingResult.success ? thinkingResult.data : undefined;
+    if (raw.thinking !== undefined && !thinkingResult.success) {
+      getLog().warn({ filename, value: raw.thinking }, 'invalid_workflow_thinking_ignored');
+    }
+
+    const sandboxResult = sandboxSettingsSchema.safeParse(raw.sandbox);
+    const sandbox = sandboxResult.success ? sandboxResult.data : undefined;
+    if (raw.sandbox !== undefined && !sandboxResult.success) {
+      getLog().warn({ filename, value: raw.sandbox }, 'invalid_workflow_sandbox_ignored');
+    }
+
+    const fallbackModel =
+      typeof raw.fallbackModel === 'string' && raw.fallbackModel.length > 0
+        ? raw.fallbackModel
+        : undefined;
+    if (raw.fallbackModel !== undefined && fallbackModel === undefined) {
+      getLog().warn(
+        { filename, value: raw.fallbackModel },
+        'invalid_workflow_fallback_model_ignored'
+      );
+    }
+
+    let betas: [string, ...string[]] | undefined;
+    if (Array.isArray(raw.betas) && raw.betas.length > 0) {
+      const filtered = (raw.betas as unknown[]).filter(
+        (b): b is string => typeof b === 'string' && b.length > 0
+      );
+      if (filtered.length > 0) betas = filtered as [string, ...string[]];
+    }
+
+    const settingsFile =
+      typeof raw.settingsFile === 'string' && raw.settingsFile.length > 0
+        ? raw.settingsFile
+        : undefined;
+    if (raw.settingsFile !== undefined && settingsFile === undefined) {
+      getLog().warn(
+        { filename, value: raw.settingsFile },
+        'invalid_workflow_settings_file_ignored'
+      );
+    }
+
     return {
       workflow: {
         name: raw.name,
@@ -476,6 +529,12 @@ export function parseWorkflow(content: string, filename: string): ParseResult {
         webSearchMode,
         additionalDirectories,
         interactive,
+        ...(effort !== undefined ? { effort } : {}),
+        ...(thinking !== undefined ? { thinking } : {}),
+        ...(sandbox !== undefined ? { sandbox } : {}),
+        ...(fallbackModel !== undefined ? { fallbackModel } : {}),
+        ...(betas !== undefined ? { betas } : {}),
+        ...(settingsFile !== undefined ? { settingsFile } : {}),
         ...(mutatesCheckout !== undefined ? { mutates_checkout: mutatesCheckout } : {}),
         nodes: dagNodes,
         ...(worktreePolicy ? { worktree: worktreePolicy } : {}),
