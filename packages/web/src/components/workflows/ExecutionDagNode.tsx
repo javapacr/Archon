@@ -39,7 +39,7 @@ const TYPE_LABELS: Record<string, string> = {
   loop: 'LOOP',
 };
 
-function ExecutionDagNodeRender({ data }: NodeProps<ExecutionFlowNode>): React.ReactElement {
+function ExecutionDagNodeRender({ id, data }: NodeProps<ExecutionFlowNode>): React.ReactElement {
   const style = (data.status && STATUS_STYLES[data.status]) ?? DEFAULT_STYLE;
   const typeLabel = TYPE_LABELS[data.nodeType] ?? 'PROMPT';
 
@@ -55,8 +55,8 @@ function ExecutionDagNodeRender({ data }: NodeProps<ExecutionFlowNode>): React.R
         >
           {typeLabel}
         </span>
-        <span className="text-xs font-medium text-text-primary truncate max-w-[100px]">
-          {data.label}
+        <span className="text-xs font-medium text-text-primary truncate max-w-[120px]" title={id}>
+          {data.label} · {id}
         </span>
         {data.duration !== undefined && (
           <span className="text-[10px] text-text-tertiary ml-auto shrink-0">

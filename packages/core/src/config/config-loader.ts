@@ -404,6 +404,17 @@ function mergeGlobalConfig(defaults: MergedConfig, global: GlobalConfig): Merged
     result.concurrency.maxConversations = global.concurrency.maxConversations;
   }
 
+  // Defaults preferences (loadDefaultCommands, loadDefaultWorkflows)
+  if (global.defaults) {
+    result.defaults = {
+      ...result.defaults,
+      loadDefaultCommands:
+        global.defaults.loadDefaultCommands ?? result.defaults.loadDefaultCommands,
+      loadDefaultWorkflows:
+        global.defaults.loadDefaultWorkflows ?? result.defaults.loadDefaultWorkflows,
+    };
+  }
+
   return result;
 }
 
@@ -553,6 +564,10 @@ export async function updateGlobalConfig(updates: Partial<GlobalConfig>): Promis
 
     if (updates.concurrency) {
       merged.concurrency = { ...current.concurrency, ...updates.concurrency };
+    }
+
+    if (updates.defaults) {
+      merged.defaults = { ...current.defaults, ...updates.defaults };
     }
 
     // Serialize to YAML and write
