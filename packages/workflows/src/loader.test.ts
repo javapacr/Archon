@@ -39,14 +39,23 @@ import * as bundledDefaults from './defaults/bundled-defaults';
 
 describe('Workflow Loader', () => {
   let testDir: string;
+  let savedArchonHome: string | undefined;
 
   beforeEach(async () => {
     // Create unique temp directory for each test
     testDir = join(tmpdir(), `workflow-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     await mkdir(testDir, { recursive: true });
+    // Isolate from real ~/.archon/workflows/ so user global workflows don't leak in
+    savedArchonHome = process.env.ARCHON_HOME;
+    process.env.ARCHON_HOME = testDir;
   });
 
   afterEach(async () => {
+    if (savedArchonHome === undefined) {
+      delete process.env.ARCHON_HOME;
+    } else {
+      process.env.ARCHON_HOME = savedArchonHome;
+    }
     // Clean up temp directory
     try {
       await rm(testDir, { recursive: true, force: true });

@@ -202,6 +202,7 @@ export interface NodeConfig {
   >;
   allowed_tools?: string[];
   denied_tools?: string[];
+  settingsFile?: string;
   effort?: string;
   thinking?: unknown;
   sandbox?: unknown;

@@ -383,13 +383,22 @@ describe('checkTriggerRule', () => {
 
 describe('DAG Loader -- cycle detection', () => {
   let testDir: string;
+  let savedArchonHome: string | undefined;
 
   beforeEach(async () => {
     testDir = join(tmpdir(), `dag-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     await mkdir(testDir, { recursive: true });
+    // Isolate from real ~/.archon/workflows/ so user global workflows don't leak in
+    savedArchonHome = process.env.ARCHON_HOME;
+    process.env.ARCHON_HOME = testDir;
   });
 
   afterEach(async () => {
+    if (savedArchonHome === undefined) {
+      delete process.env.ARCHON_HOME;
+    } else {
+      process.env.ARCHON_HOME = savedArchonHome;
+    }
     try {
       await rm(testDir, { recursive: true, force: true });
     } catch {

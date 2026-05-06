@@ -22,12 +22,21 @@ import type { WorkflowDefinition, DagNode } from './schemas';
 // =============================================================================
 
 let tmpDir: string;
+let savedArchonHome: string | undefined;
 
 beforeEach(async () => {
   tmpDir = await mkdtemp(join(tmpdir(), 'validator-test-'));
+  // Isolate from real ~/.archon/commands/ so user global commands don't leak in
+  savedArchonHome = process.env.ARCHON_HOME;
+  process.env.ARCHON_HOME = tmpDir;
 });
 
 afterEach(async () => {
+  if (savedArchonHome === undefined) {
+    delete process.env.ARCHON_HOME;
+  } else {
+    process.env.ARCHON_HOME = savedArchonHome;
+  }
   await rm(tmpDir, { recursive: true, force: true });
 });
 

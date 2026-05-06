@@ -527,6 +527,31 @@ async function applyNodeConfig(
     options.fallbackModel = nodeConfig.fallbackModel;
   }
 
+  // settingsFile — load a custom settings.json and pass as managedSettings
+  if (nodeConfig.settingsFile !== undefined) {
+    const settingsPath = isAbsolute(nodeConfig.settingsFile)
+      ? nodeConfig.settingsFile
+      : resolve(cwd, nodeConfig.settingsFile);
+    let raw: string;
+    try {
+      raw = await readFile(settingsPath, 'utf-8');
+    } catch (err) {
+      const msg = `Failed to read settingsFile '${nodeConfig.settingsFile}': ${(err as Error).message}`;
+      getLog().error({ settingsPath, err }, 'claude.settings_file_read_failed');
+      throw new Error(msg);
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      const msg = `settingsFile '${nodeConfig.settingsFile}' is not valid JSON: ${(err as Error).message}`;
+      getLog().error({ settingsPath, err }, 'claude.settings_file_parse_failed');
+      throw new Error(msg);
+    }
+    options.managedSettings = parsed as Options['managedSettings'];
+    getLog().info({ settingsPath }, 'claude.settings_file_loaded');
+  }
+
   return warnings;
 }
 

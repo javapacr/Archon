@@ -172,6 +172,7 @@ function validateDagStructure(nodes: DagNode[]): string | null {
     'fallbackModel',
     'betas',
     'sandbox',
+    'settingsFile',
   ] as const;
   for (const node of nodes) {
     if (isApprovalNode(node)) {

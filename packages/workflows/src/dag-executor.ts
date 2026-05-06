@@ -153,6 +153,7 @@ interface WorkflowLevelOptions {
   fallbackModel?: string;
   betas?: string[];
   sandbox?: SandboxSettings;
+  settingsFile?: string;
 }
 
 /** Internal node execution result — extends NodeOutput with cost data for aggregation. */
@@ -457,6 +458,7 @@ async function resolveNodeProviderAndModel(
     maxBudgetUsd: node.maxBudgetUsd,
     systemPrompt: node.systemPrompt,
     fallbackModel: fb,
+    settingsFile: node.settingsFile ?? workflowLevelOptions.settingsFile,
   };
 
   // Pass assistantConfig from config — provider parses internally
@@ -1719,6 +1721,7 @@ function buildLoopNodeOptions(
     maxBudgetUsd: node.maxBudgetUsd,
     systemPrompt: node.systemPrompt,
     fallbackModel: fb,
+    settingsFile: node.settingsFile ?? workflowLevelOptions?.settingsFile,
   };
   options.nodeConfig = nodeConfig;
 
@@ -2518,6 +2521,7 @@ export async function executeDagWorkflow(
     fallbackModel: workflow.fallbackModel,
     betas: workflow.betas,
     sandbox: workflow.sandbox,
+    settingsFile: workflow.settingsFile,
   };
   const layers = buildTopologicalLayers(workflow.nodes);
   const nodeOutputs = new Map<string, NodeOutput>();

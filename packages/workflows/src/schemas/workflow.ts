@@ -67,6 +67,7 @@ export const workflowBaseSchema = z.object({
   fallbackModel: z.string().min(1).optional(),
   betas: z.array(z.string().min(1)).nonempty("'betas' must be a non-empty array").optional(),
   sandbox: sandboxSettingsSchema.optional(),
+  settingsFile: z.string().min(1).optional(),
   worktree: workflowWorktreePolicySchema.optional(),
   /**
    * When `false`, the engine skips the path-exclusive lock for this workflow,
